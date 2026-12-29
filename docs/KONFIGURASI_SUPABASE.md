@@ -14,6 +14,8 @@
    - Policy Row Level Security (RLS) ketat di semua tabel.
    - Bucket Storage (`member-photos`, `receipts`, `gym-assets`).
 
+Aplikasi juga menggunakan tabel `app_state` untuk menyimpan state operasional yang dipakai halaman admin. Jalankan migration tambahan `002_app_state.sql` setelah `001_initial_schema.sql`.
+
 ## 3. Data Awal Pengembangan (Opsional)
 Untuk lingkungan **development**, jalankan `supabase/seed.sql`. **Jangan jalankan di database produksi.**
 
@@ -32,3 +34,14 @@ Salin `Project URL` dan `anon public key` (JANGAN `service_role key`) dari menu 
 VITE_SUPABASE_URL=https://xxxx.supabase.co
 VITE_SUPABASE_ANON_KEY=eyJhbGci...
 ```
+
+
+## 6. Jalankan Migration State Aplikasi
+
+Jalankan isi `supabase/migrations/002_app_state.sql` melalui SQL Editor setelah migration awal. Tabel ini menyimpan data operasional yang digunakan aplikasi dan hanya dapat dibaca atau ditulis oleh admin aktif melalui policy RLS.
+
+## 7. Catatan Mode Supabase
+
+Saat Supabase sudah dikonfigurasi, login admin memuat data dari `app_state`. Perubahan admin disimpan ke Supabase dan juga dicache di browser. Jika tabel belum memiliki baris, aplikasi membuat state awal dari seed aplikasi. Mode demo `localStorage` tetap dipakai ketika konfigurasi Supabase belum diisi.
+
+Halaman kiosk mencatat check-in melalui RPC `kiosk_check_in` pada tabel `attendance`. State yang dipakai antarmuka admin disimpan dalam `app_state`.
