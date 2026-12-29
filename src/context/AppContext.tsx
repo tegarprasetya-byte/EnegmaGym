@@ -139,6 +139,7 @@ function loadState(): GymDatabaseState {
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [db, setDb] = useState<GymDatabaseState>(() => loadState());
+  const [remoteReady, setRemoteReady] = useState(!isSupabaseConfigured);
   const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     const saved = localStorage.getItem(THEME_KEY);
@@ -169,6 +170,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [db]);
 
+  // Mode Supabase menyimpan seluruh state operasional di database setelah
+  // data remote selesai dimuat. localStorage hanya menjadi cache browser.
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !adminUser || !remoteReady) return;
+    let cancelled = false;
+    const saveState = async () => {
+      const { error } = await supabase
+        .from('app_state')
+        .upsert({ id: 1, state: db, updated_by: adminUser.id });
+      if (error && !cancelled) {
+        pushToast({
+          type: 'error',
+          title: 'Gagal menyimpan ke Supabase',
+          message: error.message,
+        });
+      }
+    };
+    void saveState();
+    return () => { cancelled = true; };
+  }, [db, adminUser, remoteReady, pushToast]);
+
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     localStorage.setItem(THEME_KEY, theme);
@@ -185,21 +207,58 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  // Dengarkan sesi Supabase Auth bila kredensial dikonfigurasi
+  // Pulihkan sesi dan muat state operasional dari Supabase setelah admin masuk.
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session?.user) {
-        setAdminUser({
-          id: data.session.user.id,
-          fullName: (data.session.user.user_metadata?.full_name as string) || 'Admin EnegmaGym',
-          email: data.session.user.email || '',
-          phone: (data.session.user.user_metadata?.phone as string) || '',
-          role: 'admin',
-        });
+    let cancelled = false;
+    const applySession = async (user: { id: string; email?: string; user_metadata?: Record<string, unknown> } | null) => {
+      if (!user) {
+        setAdminUser(null);
+        setRemoteReady(false);
+        return;
       }
+      setAdminUser({
+        id: user.id,
+        fullName: (user.user_metadata?.full_name as string) || 'Admin EnegmaGym',
+        email: user.email || '',
+        phone: (user.user_metadata?.phone as string) || '',
+        role: 'admin',
+      });
+      setRemoteReady(false);
+      const { data, error } = await supabase!
+        .from('app_state')
+        .select('state')
+        .eq('id', 1)
+        .maybeSingle();
+      if (cancelled) return;
+      if (error) {
+        pushToast({ type: 'error', title: 'Gagal memuat data Supabase', message: error.message });
+        return;
+      }
+      if (data?.state) {
+        setDb(data.state as GymDatabaseState);
+      } else {
+        const initialState = createInitialSeed();
+        const { error: insertError } = await supabase!
+          .from('app_state')
+          .insert({ id: 1, state: initialState, updated_by: user.id });
+        if (insertError) {
+          pushToast({ type: 'error', title: 'Gagal menyiapkan data awal', message: insertError.message });
+          return;
+        }
+        setDb(initialState);
+      }
+      setRemoteReady(true);
+    };
+    void supabase.auth.getSession().then(({ data }) => applySession(data.session?.user ?? null));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      void applySession(session?.user ?? null);
     });
-  }, []);
+    return () => {
+      cancelled = true;
+      listener.subscription.unsubscribe();
+    };
+  }, [pushToast]);
 
   const pushToast = useCallback((toast: Omit<ToastMessage, 'id'>) => {
     const id = `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
