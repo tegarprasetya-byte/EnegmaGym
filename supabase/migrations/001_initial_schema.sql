@@ -924,3 +924,25 @@ GRANT EXECUTE ON FUNCTION public.kiosk_check_in(TEXT, TEXT) TO anon, authenticat
 INSERT INTO storage.buckets (id, name, public) VALUES ('member-photos', 'member-photos', false) ON CONFLICT (id) DO NOTHING;
 INSERT INTO storage.buckets (id, name, public) VALUES ('receipts', 'receipts', false) ON CONFLICT (id) DO NOTHING;
 INSERT INTO storage.buckets (id, name, public) VALUES ('gym-assets', 'gym-assets', true) ON CONFLICT (id) DO NOTHING;
+
+
+-- State aplikasi untuk operasi CRUD yang digunakan antarmuka admin.
+-- Data ini tetap disimpan di PostgreSQL dan hanya dapat diakses admin aktif.
+CREATE TABLE IF NOT EXISTS public.app_state (
+  id INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  state JSONB NOT NULL,
+  updated_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.app_state ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "admin_all_app_state" ON public.app_state;
+CREATE POLICY "admin_all_app_state"
+  ON public.app_state FOR ALL
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+CREATE TRIGGER trg_app_state_updated_at
+  BEFORE UPDATE ON public.app_state
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
