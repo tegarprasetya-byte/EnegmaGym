@@ -252,7 +252,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     void supabase.auth.getSession().then(({ data }) => applySession(data.session?.user ?? null));
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      void applySession(session?.user ?? null);
+      // Defer network requests until Supabase finishes its auth event lock.
+      window.setTimeout(() => void applySession(session?.user ?? null), 0);
     });
     return () => {
       cancelled = true;
