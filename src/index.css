@@ -1,0 +1,64 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Barlow Condensed', ui-sans-serif, system-ui, sans-serif;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom scrollbar industri minimalis */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #242830;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9299A5;
+}
+
+/* Cetak kartu member standar ISO ID-1 (85,60 x 53,98 mm) */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-card-area,
+  .print-card-area * {
+    visibility: visible;
+  }
+  .print-card-area {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 85.6mm;
+    height: 53.98mm;
+    margin: 0;
+    padding: 0;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+  @page {
+    size: 85.6mm 53.98mm;
+    margin: 0;
+  }
+}
