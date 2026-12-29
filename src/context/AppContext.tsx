@@ -162,6 +162,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [kioskAttemptTimestamps, setKioskAttemptTimestamps] = useState<number[]>([]);
 
+  const pushToast = useCallback((toast: Omit<ToastMessage, 'id'>) => {
+    const id = `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev, { ...toast, id }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 4200);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
@@ -174,9 +187,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // data remote selesai dimuat. localStorage hanya menjadi cache browser.
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase || !adminUser || !remoteReady) return;
+    const client = supabase;
     let cancelled = false;
     const saveState = async () => {
-      const { error } = await supabase
+      const { error } = await client
         .from('app_state')
         .upsert({ id: 1, state: db, updated_by: adminUser.id });
       if (error && !cancelled) {
@@ -210,6 +224,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Pulihkan sesi dan muat state operasional dari Supabase setelah admin masuk.
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
+    const client = supabase;
     let cancelled = false;
     const applySession = async (user: { id: string; email?: string; user_metadata?: Record<string, unknown> } | null) => {
       if (!user) {
@@ -225,7 +240,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         role: 'admin',
       });
       setRemoteReady(false);
-      const { data, error } = await supabase!
+      const { data, error } = await client
         .from('app_state')
         .select('state')
         .eq('id', 1)
@@ -239,7 +254,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setDb(data.state as GymDatabaseState);
       } else {
         const initialState = createInitialSeed();
-        const { error: insertError } = await supabase!
+        const { error: insertError } = await client
           .from('app_state')
           .insert({ id: 1, state: initialState, updated_by: user.id });
         if (insertError) {
@@ -250,8 +265,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       setRemoteReady(true);
     };
-    void supabase.auth.getSession().then(({ data }) => applySession(data.session?.user ?? null));
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    void client.auth.getSession().then(({ data }) => applySession(data.session?.user ?? null));
+    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
       // Defer network requests until Supabase finishes its auth event lock.
       window.setTimeout(() => void applySession(session?.user ?? null), 0);
     });
@@ -260,18 +275,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       listener.subscription.unsubscribe();
     };
   }, [pushToast]);
-
-  const pushToast = useCallback((toast: Omit<ToastMessage, 'id'>) => {
-    const id = `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [...prev, { ...toast, id }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((item) => item.id !== id));
-    }, 4200);
-  }, []);
-
-  const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((item) => item.id !== id));
-  }, []);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
